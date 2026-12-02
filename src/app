@@ -1,0 +1,1258 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { initializeApp, getApps } from 'firebase/app';
+import { getFirestore, doc, onSnapshot, setDoc } from 'firebase/firestore';
+
+// ============================================================================
+// OPTIONAL CLOUD SYNC (FIREBASE FIRESTORE)
+// Paste your Firebase config below so all 7 WRPS schools sync live across
+// devices and keep 100% of scores whenever you update code on GitHub.
+// Leave apiKey empty ("") to run immediately using browser storage.
+// ============================================================================
+const FIREBASE_CONFIG = {
+  apiKey: '',
+  authDomain: '',
+  projectId: '',
+  storageBucket: '',
+  messagingSenderId: '',
+  appId: ''
+};
+
+let db = null;
+if (FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId) {
+  try {
+    const app = getApps().length ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
+    db = getFirestore(app);
+  } catch (e) {
+    console.error('Firebase init error:', e);
+  }
+}
+
+const STORAGE_KEY = 'wrps_math_garden_v1';
+
+// ============================================================================
+// WRPS DISTRICT & 7 ELEMENTARY SCHOOLS (COLOR-CODED, PICTURE-FREE BADGES)
+// ============================================================================
+const DISTRICT_SCHOOLS = [
+  'Grant Elementary',
+  'Grove Elementary',
+  'Howe Elementary',
+  'Mead Elementary',
+  'Think Academy',
+  'Washington Elementary',
+  'Woodside Elementary'
+];
+
+const SCHOOL_THEMES = {
+  WRPS: {
+    border: '#111827',
+    accent: '#E11D24',
+    primary: '#E11D24',
+    secondary: '#111827',
+    badgeBg: 'bg-red-50 border-red-300 text-red-800',
+    topText: 'WRPS',
+    mainText: 'WISCONSIN RAPIDS',
+    subText: 'PUBLIC SCHOOLS'
+  },
+  'Grant Elementary': {
+    border: '#111827',
+    accent: '#6B141A',
+    primary: '#6B141A',
+    secondary: '#111827',
+    badgeBg: 'bg-rose-50 border-rose-300 text-rose-950',
+    topText: 'GRANT',
+    mainText: 'GRANT',
+    subText: 'ELEMENTARY'
+  },
+  'Grove Elementary': {
+    border: '#111827',
+    accent: '#15803D',
+    primary: '#15803D',
+    secondary: '#111827',
+    badgeBg: 'bg-emerald-50 border-emerald-300 text-emerald-900',
+    topText: 'GROVE',
+    mainText: 'GROVE',
+    subText: 'ELEMENTARY'
+  },
+  'Howe Elementary': {
+    border: '#111827',
+    accent: '#B91C1C',
+    primary: '#B91C1C',
+    secondary: '#111827',
+    badgeBg: 'bg-red-50 border-red-300 text-red-900',
+    topText: 'HOWE',
+    mainText: 'HOWE',
+    subText: 'ELEMENTARY'
+  },
+  'Mead Elementary': {
+    border: '#2E4A9E',
+    accent: '#FACC15',
+    primary: '#2E4A9E',
+    secondary: '#111827',
+    badgeBg: 'bg-blue-50 border-blue-300 text-blue-900',
+    topText: 'MEAD',
+    mainText: 'MEAD',
+    subText: 'ELEMENTARY'
+  },
+  'Think Academy': {
+    border: '#111827',
+    accent: '#EF2323',
+    primary: '#EF2323',
+    secondary: '#111827',
+    badgeBg: 'bg-red-50 border-red-300 text-red-900',
+    topText: 'THINK',
+    mainText: 'THINK',
+    subText: 'ACADEMY'
+  },
+  'Washington Elementary': {
+    border: '#111827',
+    accent: '#EAB308',
+    primary: '#262B7A',
+    secondary: '#111827',
+    badgeBg: 'bg-indigo-50 border-indigo-300 text-indigo-950',
+    topText: 'WASHINGTON',
+    mainText: 'WASHINGTON',
+    subText: 'ELEMENTARY'
+  },
+  'Woodside Elementary': {
+    border: '#111827',
+    accent: '#B83333',
+    primary: '#B83333',
+    secondary: '#111827',
+    badgeBg: 'bg-red-50 border-red-300 text-red-900',
+    topText: 'WOODSIDE',
+    mainText: 'WOODSIDE',
+    subText: 'ELEMENTARY'
+  }
+};
+
+function SchoolLogoBadge({ school = 'WRPS', className = 'h-12 w-auto' }) {
+  const theme = SCHOOL_THEMES[school] || SCHOOL_THEMES.WRPS;
+  const isWrps = school === 'WRPS' || !SCHOOL_THEMES[school];
+
+  return (
+    <svg
+      viewBox="0 0 240 120"
+      className={className}
+      role="img"
+      aria-label={`${theme.mainText} ${theme.subText}`}
+    >
+      <rect
+        x="3"
+        y="3"
+        width="234"
+        height="114"
+        rx="12"
+        fill="#FFFFFF"
+        stroke={theme.border}
+        strokeWidth="4"
+      />
+      <line x1="16" y1="22" x2="224" y2="22" stroke={theme.accent} strokeWidth="5" />
+      <text
+        x="120"
+        y="66"
+        textAnchor="middle"
+        fontFamily="Arial Black, Impact, system-ui, sans-serif"
+        fontWeight="900"
+        fontSize={isWrps ? '19' : theme.mainText.length > 8 ? '23' : '30'}
+        letterSpacing="0.8"
+        fill={theme.primary}
+      >
+        {theme.mainText}
+      </text>
+      <line x1="16" y1="80" x2="224" y2="80" stroke={theme.border} strokeWidth="3.5" />
+      <text
+        x="120"
+        y="103"
+        textAnchor="middle"
+        fontFamily="Arial Black, system-ui, sans-serif"
+        fontWeight="900"
+        fontSize="15.5"
+        letterSpacing="1.4"
+        fill={theme.secondary}
+      >
+        {theme.subText}
+      </text>
+    </svg>
+  );
+}
+
+// ============================================================================
+// STUDENT ANIMAL BUDDIES
+// ============================================================================
+const STUDENT_BUDDIES = [
+  { emoji: '🦊', label: 'Fox', bg: 'bg-orange-100 border-orange-300' },
+  { emoji: '🦉', label: 'Owl', bg: 'bg-amber-100 border-amber-300' },
+  { emoji: '🐢', label: 'Turtle', bg: 'bg-emerald-100 border-emerald-300' },
+  { emoji: '🐻', label: 'Bear', bg: 'bg-yellow-100 border-yellow-300' },
+  { emoji: '🐬', label: 'Dolphin', bg: 'bg-sky-100 border-sky-300' },
+  { emoji: '🦋', label: 'Butterfly', bg: 'bg-purple-100 border-purple-300' },
+  { emoji: '🐼', label: 'Panda', bg: 'bg-slate-100 border-slate-300' },
+  { emoji: '🦁', label: 'Lion', bg: 'bg-amber-100 border-amber-400' },
+  { emoji: '🐸', label: 'Frog', bg: 'bg-lime-100 border-lime-300' },
+  { emoji: '🦄', label: 'Unicorn', bg: 'bg-pink-100 border-pink-300' },
+  { emoji: '🐶', label: 'Puppy', bg: 'bg-orange-50 border-orange-300' },
+  { emoji: '🐧', label: 'Penguin', bg: 'bg-cyan-100 border-cyan-300' }
+];
+
+// ============================================================================
+// EXACT 4-STAGE "MY MATH GARDEN" GRAPHIC
+// ============================================================================
+function GardenStageGraphic({ stage = 'not_started', size = 'md' }) {
+  const dimClass = size === 'sm' ? 'w-9 h-9' : 'w-16 h-16';
+
+  if (stage === 'mastered') {
+    const points = [];
+    const spikes = 16;
+    for (let i = 0; i < spikes * 2; i++) {
+      const r = i % 2 === 0 ? 30 : 25.5;
+      const angle = (i * Math.PI) / spikes;
+      points.push(
+        `${(36 + r * Math.cos(angle)).toFixed(1)},${(36 + r * Math.sin(angle)).toFixed(1)}`
+      );
+    }
+    return (
+      <svg viewBox="0 0 72 72" className={dimClass} aria-hidden="true">
+        <polygon
+          points={points.join(' ')}
+          fill="#FACC15"
+          stroke="#EAB308"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <circle cx="36" cy="36" r="21" fill="#1E3A8A" />
+        <path
+          d="M26 36.5 L33 43.5 L47 28.5"
+          fill="none"
+          stroke="#FACC15"
+          strokeWidth="4.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 72 72" className={dimClass} aria-hidden="true">
+      {(stage === 'growing' || stage === 'almost') && (
+        <g>
+          <line
+            x1="36"
+            y1="44"
+            x2="36"
+            y2={stage === 'almost' ? '22' : '29'}
+            stroke="#16A34A"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M36 37 C27 37 24 30 27 27 C31 27 35 32 36 37 Z"
+            fill="#22C55E"
+            stroke="#15803D"
+            strokeWidth="1.3"
+          />
+          <path
+            d="M36 35 C45 35 48 28 45 25 C41 25 37 30 36 35 Z"
+            fill="#22C55E"
+            stroke="#15803D"
+            strokeWidth="1.3"
+          />
+        </g>
+      )}
+
+      {stage === 'almost' && (
+        <g>
+          {[0, 60, 120, 180, 240, 300].map((deg) => {
+            const rad = (deg * Math.PI) / 180;
+            return (
+              <circle
+                key={deg}
+                cx={36 + 7.2 * Math.cos(rad)}
+                cy={16 + 7.2 * Math.sin(rad)}
+                r="4.6"
+                fill="#FACC15"
+                stroke="#CA8A04"
+                strokeWidth="1.1"
+              />
+            );
+          })}
+          <circle
+            cx="36"
+            cy="16"
+            r="4.6"
+            fill="#A16207"
+            stroke="#713F12"
+            strokeWidth="1.1"
+          />
+        </g>
+      )}
+
+      {stage === 'not_started' && (
+        <path
+          d="M27 44 Q36 37 45 44 Z"
+          fill="#854D27"
+          stroke="#5C3419"
+          strokeWidth="1.2"
+        />
+      )}
+
+      <polygon
+        points="24,49 48,49 45,67 27,67"
+        fill="#C07A4B"
+        stroke="#7C4724"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="21.5"
+        y="43.5"
+        width="29"
+        height="6"
+        rx="2"
+        fill="#CE8655"
+        stroke="#7C4724"
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}
+
+function getPlantStageFromScore(score) {
+  if (score === null || score === undefined) return 'not_started';
+  if (score >= 80) return 'mastered';
+  if (score >= 60) return 'almost';
+  return 'growing';
+}
+
+// ============================================================================
+// BRIDGES 3RD GRADE CURRICULUM (30 MODULES ACROSS UNITS 1-7)
+// ============================================================================
+const UNIT_TITLES = {
+  1: 'Addition & Subtraction Patterns',
+  2: 'Introduction to Multiplication',
+  3: 'Multi-Digit Addition & Subtraction',
+  4: 'Time, Mass, Volume & Data',
+  5: 'Multiplication, Division & Area',
+  6: 'Geometry',
+  7: 'Extending Multiplication & Fractions'
+};
+
+const MODULES = [
+  // UNIT 1
+  {
+    id: 'u1_m1',
+    unit: 1,
+    shortLabel: 'Mod 1',
+    title: 'Addition Facts to 20',
+    ccss: '3.OA.9 / 2.OA.2',
+    manipulatives: 'Double Ten-Frames, Unifix Cubes, Number Rack (Rekenrek)',
+    misconception: 'Counting all by ones instead of using Make-Ten or Doubles +1/-1.',
+    guidedBridge: 'Build 8 + 5 on a double ten-frame. Slide 2 beads to complete 10, then add 3.',
+    enrichment: 'Write two different Make-Ten equations that equal 17 and explain the pattern.'
+  },
+  {
+    id: 'u1_m2',
+    unit: 1,
+    shortLabel: 'Mod 2',
+    title: 'Subtraction Facts to 20',
+    ccss: '3.OA.9 / 2.OA.2',
+    manipulatives: 'Number Rack, Open Number Line',
+    misconception: 'Reversing digits when subtracting (e.g., 14 - 8 = 14) or miscounting jumps.',
+    guidedBridge: 'Use Think-Addition on an open number line: start at 8, jump +2 to 10, then +4 to 14.',
+    enrichment: 'Create a fact family triangle for 7, 9, and 16 with two subtraction word problems.'
+  },
+  {
+    id: 'u1_m3',
+    unit: 1,
+    shortLabel: 'Mod 3',
+    title: 'Double-Digit Addition',
+    ccss: '3.NBT.2',
+    manipulatives: 'Base-Ten Pieces, Open Number Line',
+    misconception: 'Forgetting to regroup 10 ones into a ten when adding tens and ones.',
+    guidedBridge: 'Model 38 + 25 with Base-Ten strips/units; trade 10 units for 1 ten strip.',
+    enrichment: 'Solve 47 + 36 using two different Bridges strategies (Split vs. Give & Take).'
+  },
+  {
+    id: 'u1_m4',
+    unit: 1,
+    shortLabel: 'Mod 4',
+    title: 'Adding & Subtracting Strategies',
+    ccss: '3.NBT.2',
+    manipulatives: 'Open Number Line, 100s Grid',
+    misconception: 'Subtracting the smaller digit from the larger digit regardless of position.',
+    guidedBridge: 'Use Constant Difference or Finding the Distance on an open number line from 38 to 63.',
+    enrichment: 'Explain why 72 - 39 gives the exact same answer as 73 - 40.'
+  },
+  // UNIT 2
+  {
+    id: 'u2_m1',
+    unit: 2,
+    shortLabel: 'Mod 1',
+    title: 'Equal Groups',
+    ccss: '3.OA.1',
+    manipulatives: 'Loop Cards, Tile Counters, Plates & Cubes',
+    misconception: 'Adding the number of groups and items per group instead of multiplying.',
+    guidedBridge: 'Build 4 loops with 3 cubes inside each; write both repeated addition and 4 × 3.',
+    enrichment: 'Draw two different equal-group models that both have a product of 24.'
+  },
+  {
+    id: 'u2_m2',
+    unit: 2,
+    shortLabel: 'Mod 2',
+    title: 'Arrays & Number Lines',
+    ccss: '3.OA.1 / 3.OA.3',
+    manipulatives: 'Colored Tiles, Grid Paper, Number Line Strips',
+    misconception: 'Confusing rows (horizontal) with columns (vertical) or skipping zero on number lines.',
+    guidedBridge: 'Build a 3-by-5 tile array, then trace 3 equal jumps of 5 starting at 0.',
+    enrichment: 'Rotate a 4 × 6 array 90 degrees and prove why the total tiles stay identical.'
+  },
+  {
+    id: 'u2_m3',
+    unit: 2,
+    shortLabel: 'Mod 3',
+    title: 'Ratio Tables & Known Facts',
+    ccss: '3.OA.5 / 3.OA.7',
+    manipulatives: 'Ratio Table Strips, Multiplication Grid',
+    misconception: 'Adding +1 to the bottom row when the top row increases by +1.',
+    guidedBridge: 'Fill in a ratio table for 1, 2, 4, and 5 groups by doubling and adding known rows.',
+    enrichment: 'Use 5 × 7 and 2 × 7 in a ratio table to find 7 × 7 and 14 × 7.'
+  },
+  {
+    id: 'u2_m4',
+    unit: 2,
+    shortLabel: 'Mod 4',
+    title: 'Choosing a Strategy',
+    ccss: '3.OA.3 / 3.OA.7',
+    manipulatives: 'Strategy Anchor Chart, Word Problem Cards',
+    misconception: 'Picking an operation from a single keyword without modeling the story action.',
+    guidedBridge: 'Act out the story with counters first, identify groups vs. total, then write the equation.',
+    enrichment: 'Write a 2-step multiplication and addition story problem with an answer of 34.'
+  },
+  // UNIT 3 (INCLUDES FOCUS A: ADDITION ONLY & FOCUS B: SUBTRACTION ONLY)
+  {
+    id: 'u3_m1',
+    unit: 3,
+    shortLabel: 'Mod 1',
+    title: 'Rounding to Nearest 10 & 100',
+    ccss: '3.NBT.1',
+    manipulatives: 'Number Line with Midpoint Markers (5s and 50s)',
+    misconception: 'Rounding down at the exact midpoint (e.g., 45 → 40) or changing the hundreds digit incorrectly.',
+    guidedBridge: 'Plot the number between its two benchmark tens/hundreds and circle the midpoint.',
+    enrichment: 'Find all whole numbers that round to 300 when rounded to the nearest hundred.'
+  },
+  {
+    id: 'u3_m2',
+    unit: 3,
+    shortLabel: 'Mod 2',
+    title: 'Multi-Digit Addition Strategies',
+    ccss: '3.NBT.2',
+    manipulatives: 'Base-Ten Pieces, Open Number Line',
+    misconception: 'Place-value alignment errors when adding 3-digit numbers with a 2-digit number.',
+    guidedBridge: 'Use Give & Take to turn 298 + 145 into 300 + 143 on an open number line.',
+    enrichment: 'Compare Give & Take vs. Place-Value Splitting on 467 + 285.'
+  },
+  {
+    id: 'u3_fa',
+    unit: 3,
+    shortLabel: 'Focus A',
+    title: 'Focus A: Addition Only',
+    ccss: '3.NBT.2',
+    manipulatives: 'Base-Ten Blocks, Place-Value Mats, Open Number Line',
+    misconception: 'Forgetting to carry/regroup across both the ones and tens places in 3-digit addition.',
+    guidedBridge: 'Add hundreds, tens, and ones in expanded form (partial sums) before combining.',
+    enrichment: 'Find the missing digits in a 3-digit addition equation requiring two regroupings.'
+  },
+  {
+    id: 'u3_m3',
+    unit: 3,
+    shortLabel: 'Mod 3',
+    title: 'Multi-Digit Subtraction Strategies',
+    ccss: '3.NBT.2',
+    manipulatives: 'Open Number Line, Base-Ten Pieces',
+    misconception: 'Errors when subtracting across a zero in the tens place (e.g., 403 - 158).',
+    guidedBridge: 'Use Constant Difference (+2 to both numbers: 405 - 160) or count up on a number line.',
+    enrichment: 'Solve 500 - 267 using two different subtraction strategies and verify with addition.'
+  },
+  {
+    id: 'u3_fb',
+    unit: 3,
+    shortLabel: 'Focus B',
+    title: 'Focus B: Subtraction Only',
+    ccss: '3.NBT.2',
+    manipulatives: 'Open Number Line, Base-Ten Regrouping Mat',
+    misconception: 'Subtracting bottom-from-top in the ones/tens columns instead of trading a hundred/ten.',
+    guidedBridge: 'Trade 1 hundred for 10 tens with Base-Ten pieces, or jump up from the subtrahend.',
+    enrichment: 'Create a subtraction problem with a difference of 175 where the top number has a zero.'
+  },
+  {
+    id: 'u3_m4',
+    unit: 3,
+    shortLabel: 'Mod 4',
+    title: 'Multi-Step Addition & Subtraction',
+    ccss: '3.OA.8 / 3.NBT.2',
+    manipulatives: 'Bar Models (Part-Part-Whole Strips), Whiteboard',
+    misconception: 'Stopping after Step 1 in a two-step word problem.',
+    guidedBridge: 'Draw a two-part bar diagram labeling Step 1 and Step 2 before calculating.',
+    enrichment: 'Write a two-step word problem that uses both subtraction and addition.'
+  },
+  // UNIT 4
+  {
+    id: 'u4_m1',
+    unit: 4,
+    shortLabel: 'Mod 1',
+    title: 'Telling Time & Elapsed Time',
+    ccss: '3.MD.1',
+    manipulatives: 'Geared Judy Clocks, Time Number Line',
+    misconception: 'Reading the hour hand as the next hour when minutes are between :40 and :59.',
+    guidedBridge: 'Trace the hour hand space between numbers on a geared clock; jump to the next hour on a line.',
+    enrichment: 'Calculate total elapsed time across two activities that cross from AM to PM.'
+  },
+  {
+    id: 'u4_m2',
+    unit: 4,
+    shortLabel: 'Mod 2',
+    title: 'Mass & Liquid Volume',
+    ccss: '3.MD.2',
+    manipulatives: 'Pan Balance, Gram/Kilogram Weights, Graduated Beakers',
+    misconception: 'Confusing grams with kilograms or misreading beaker interval tick marks.',
+    guidedBridge: 'Benchmark 1 gram (paperclip) vs. 1 kilogram (textbook); label every tick on the beaker.',
+    enrichment: 'Solve a multi-step capacity problem dividing 2 liters equally among 4 containers in mL.'
+  },
+  {
+    id: 'u4_m3',
+    unit: 4,
+    shortLabel: 'Mod 3',
+    title: 'Scaled Picture & Bar Graphs',
+    ccss: '3.MD.3',
+    manipulatives: 'Grid Paper, Colored Linking Cubes',
+    misconception: 'Counting each picture symbol as 1 instead of multiplying by the key scale.',
+    guidedBridge: 'Write the scale value directly on top of each symbol/bar before answering "how many more".',
+    enrichment: 'Design a scaled bar graph where each grid line represents 5 votes and includes half-intervals.'
+  },
+  {
+    id: 'u4_m4',
+    unit: 4,
+    shortLabel: 'Mod 4',
+    title: 'Measurement & Line Plots',
+    ccss: '3.MD.4',
+    manipulatives: 'Inch Rulers (halves & quarters), Sticky Notes',
+    misconception: 'Starting measurement at the edge of the ruler instead of 0, or counting X marks as length.',
+    guidedBridge: 'Align object at 0 on a magnified quarter-inch ruler; distinguish X count vs. ruler value.',
+    enrichment: 'Measure 6 classroom items to the nearest quarter-inch and build a titled line plot.'
+  },
+  // UNIT 5
+  {
+    id: 'u5_m1',
+    unit: 5,
+    shortLabel: 'Mod 1',
+    title: 'Sharing & Grouping Division',
+    ccss: '3.OA.2 / 3.OA.3',
+    manipulatives: 'Counters, Cups/Loops',
+    misconception: 'Confusing number of groups with size of each group in word problems.',
+    guidedBridge: 'Deal out 24 counters into 4 cups one by one, then group 24 counters by 4s to compare.',
+    enrichment: 'Write one sharing division story and one grouping division story for 32 ÷ 8.'
+  },
+  {
+    id: 'u5_m2',
+    unit: 5,
+    shortLabel: 'Mod 2',
+    title: 'Fact Families & Unknown Factors',
+    ccss: '3.OA.4 / 3.OA.6',
+    manipulatives: 'Fact Family Triangles, Multiplication Table',
+    misconception: 'Multiplying the total by the known factor when solving ? × 6 = 42.',
+    guidedBridge: 'Cover the top number on a fact triangle to connect 6 × ? = 42 with 42 ÷ 6 = ?.',
+    enrichment: 'Solve multi-part missing-factor equations like 4 × ? = 3 × 8.'
+  },
+  {
+    id: 'u5_m3',
+    unit: 5,
+    shortLabel: 'Mod 3',
+    title: 'Area with Unit Squares',
+    ccss: '3.MD.5 / 3.MD.6 / 3.MD.7a',
+    manipulatives: '1-Inch Square Tiles, Grid Paper',
+    misconception: 'Leaving gaps/overlaps when tiling or counting only the outside border.',
+    guidedBridge: 'Tile a 4 × 6 rectangle with square tiles, count rows × columns, and label in square units.',
+    enrichment: 'Find all possible rectangles with whole-number sides that have an area of 36 sq units.'
+  },
+  {
+    id: 'u5_m4',
+    unit: 5,
+    shortLabel: 'Mod 4',
+    title: 'Decomposing & Multiplying Area',
+    ccss: '3.MD.7c / 3.MD.7d',
+    manipulatives: 'Two-Color Tile Grids, Scissors & Grid Rectangles',
+    misconception: 'Adding side lengths instead of adding the areas of the two smaller rectangles.',
+    guidedBridge: 'Slice a 6 × 7 grid into 6 × 5 and 6 × 2, find each area, and add 30 + 12 = 42.',
+    enrichment: 'Decompose an L-shaped rectilinear figure in two different ways to verify total area.'
+  },
+  // UNIT 6
+  {
+    id: 'u6_m1',
+    unit: 6,
+    shortLabel: 'Mod 1',
+    title: 'Attributes of Polygons',
+    ccss: '3.G.1',
+    manipulatives: 'Geoboards, Rubber Bands, Pattern Blocks',
+    misconception: 'Thinking a tilted square is a "diamond" and not a square, or counting curved shapes as polygons.',
+    guidedBridge: 'Build shapes on a geoboard and check three rules: closed, straight sides, exact corner count.',
+    enrichment: 'Draw a concave hexagon and a convex hexagon and compare their angles.'
+  },
+  {
+    id: 'u6_m2',
+    unit: 6,
+    shortLabel: 'Mod 2',
+    title: 'Classifying Quadrilaterals',
+    ccss: '3.G.1',
+    manipulatives: 'Index Card Right-Angle Testers, Quadrilateral Venn Hoops',
+    misconception: 'Believing a square is not a rectangle or not a rhombus.',
+    guidedBridge: 'Use an index card corner to test 90° angles and sort shapes into nested Venn hoops.',
+    enrichment: 'Explain why every square is a rectangle, rhombus, and parallelogram, but not vice versa.'
+  },
+  {
+    id: 'u6_m3',
+    unit: 6,
+    shortLabel: 'Mod 3',
+    title: 'Perimeter of Polygons',
+    ccss: '3.MD.8',
+    manipulatives: 'Geoboards, String & Rulers, Grid Paper',
+    misconception: 'Forgetting to add unlabeled opposite sides on a rectangle.',
+    guidedBridge: 'Trace the entire outside boundary with a highlighter and write every side length before adding.',
+    enrichment: 'Find a missing side length when a pentagon has a perimeter of 43 cm and 4 known sides.'
+  },
+  {
+    id: 'u6_m4',
+    unit: 6,
+    shortLabel: 'Mod 4',
+    title: 'Area vs. Perimeter Problem Solving',
+    ccss: '3.MD.8',
+    manipulatives: 'Square Tiles, Grid Paper',
+    misconception: 'Assuming two rectangles with the same perimeter must have the same area.',
+    guidedBridge: 'Build 1 × 5 and 2 × 4 with 12 perimeter units of border and compare their interior square tiles.',
+    enrichment: 'Find the rectangle with the greatest area when the perimeter is fixed at 20 units.'
+  },
+  // UNIT 7
+  {
+    id: 'u7_m1',
+    unit: 7,
+    shortLabel: 'Mod 1',
+    title: 'Multiplying by Multiples of 10',
+    ccss: '3.NBT.3',
+    manipulatives: 'Base-Ten Ten-Strips, Place-Value Chart',
+    misconception: 'Adding 10 instead of multiplying by 10 (e.g., 4 × 30 = 43).',
+    guidedBridge: 'Build 4 groups of 3 ten-strips = 12 tens = 120 using associative grouping.',
+    enrichment: 'Find three different equations of the form __ × __0 = 240.'
+  },
+  {
+    id: 'u7_m2',
+    unit: 7,
+    shortLabel: 'Mod 2',
+    title: 'Distributive Property (1-Digit × 2-Digit)',
+    ccss: '3.OA.5',
+    manipulatives: 'Base-Ten Area Grids, Ratio Tables',
+    misconception: 'Multiplying only the tens digit and forgetting to multiply the ones digit (e.g., 4 × 16 = 40 + 6).',
+    guidedBridge: 'Draw a 4 × 16 open area model split into 4 × 10 and 4 × 6, then sum both partial products.',
+    enrichment: 'Solve 6 × 18 using both splitting (10 + 8) and doubling/halving (12 × 9).'
+  },
+  {
+    id: 'u7_m3',
+    unit: 7,
+    shortLabel: 'Mod 3',
+    title: 'Unit Fractions & Fraction Bars',
+    ccss: '3.NF.1 / 3.NF.3b',
+    manipulatives: 'Fraction Bars, Paper Folding Strips',
+    misconception: 'Thinking 1/8 is larger than 1/4 because 8 is larger than 4.',
+    guidedBridge: 'Fold identical paper strips into halves, fourths, and eighths and stack them vertically.',
+    enrichment: 'Find three fractions equivalent to 1/2 using fraction bars and prove why they match.'
+  },
+  {
+    id: 'u7_m4',
+    unit: 7,
+    shortLabel: 'Mod 4',
+    title: 'Fractions on a Number Line & Comparing',
+    ccss: '3.NF.2 / 3.NF.3d',
+    manipulatives: '0-to-1 Fraction Number Line Strips, Fraction Bars',
+    misconception: 'Counting tick marks instead of equal intervals between 0 and 1.',
+    guidedBridge: 'Hop the spaces (intervals) from 0 to 1 first to name the denominator before labeling ticks.',
+    enrichment: 'Compare 3/4 and 3/6 using same-numerator reasoning and plot both on number lines.'
+  }
+];
+
+// ============================================================================
+// MATHEMATICALLY ACCURATE VISUAL RENDERER (NO HINTS / NO ANSWERS GIVEN AWAY)
+// ============================================================================
+function MathVisualRenderer({ visual }) {
+  if (!visual) return null;
+
+  if (visual.type === 'ten_frame') {
+    const count = Math.min(10, Math.max(0, visual.count || 0));
+    return (
+      <div className="my-3 flex justify-center">
+        <div className="grid grid-cols-5 border-2 border-slate-700 bg-white rounded-md overflow-hidden">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <div
+              key={i}
+              className="w-9 h-9 border border-slate-400 flex items-center justify-center"
+            >
+              {i < count && (
+                <span
+                  className={`w-6 h-6 rounded-full border border-slate-800 ${
+                    i < 5 ? 'bg-red-500' : 'bg-amber-400'
+                  }`}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual.type === 'base_ten') {
+    const { hundreds = 0, tens = 0, ones = 0 } = visual;
+    return (
+      <div className="my-3 flex flex-wrap items-end justify-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        {Array.from({ length: hundreds }).map((_, i) => (
+          <div
+            key={`h-${i}`}
+            className="w-14 h-14 bg-amber-300 border-2 border-amber-700 grid grid-cols-5 grid-rows-5"
+            title="100 Flat"
+          >
+            {Array.from({ length: 25 }).map((__, c) => (
+              <div key={c} className="border-[0.5px] border-amber-600/40" />
+            ))}
+          </div>
+        ))}
+        <div className="flex gap-1">
+          {Array.from({ length: tens }).map((_, i) => (
+            <div
+              key={`t-${i}`}
+              className="w-3 h-14 bg-emerald-400 border border-emerald-800 flex flex-col justify-between"
+              title="10 Rod"
+            >
+              {Array.from({ length: 5 }).map((__, r) => (
+                <div key={r} className="border-b border-emerald-700/40 flex-1" />
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-5 gap-1">
+          {Array.from({ length: ones }).map((_, i) => (
+            <div
+              key={`o-${i}`}
+              className="w-3.5 h-3.5 bg-sky-400 border border-sky-800"
+              title="1 Unit"
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual.type === 'equal_groups') {
+    const { groups = 3, perGroup = 4, color = '#2563EB' } = visual;
+    return (
+      <div className="my-3 flex flex-wrap justify-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        {Array.from({ length: groups }).map((_, g) => (
+          <div
+            key={g}
+            className="w-20 h-20 rounded-full border-2 border-slate-600 bg-white flex flex-wrap items-center justify-center gap-1.5 p-2.5"
+          >
+            {Array.from({ length: perGroup }).map((__, d) => (
+              <span
+                key={d}
+                className="w-3.5 h-3.5 rounded-full"
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (visual.type === 'array') {
+    const { rows = 3, cols = 4 } = visual;
+    return (
+      <div className="my-3 flex justify-center bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div className="inline-flex flex-col gap-1.5">
+          {Array.from({ length: rows }).map((_, r) => (
+            <div key={r} className="flex gap-1.5">
+              {Array.from({ length: cols }).map((__, c) => (
+                <span
+                  key={c}
+                  className="w-4 h-4 rounded-full bg-indigo-600 border border-indigo-900"
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual.type === 'number_line') {
+    const { min = 0, max = 100, ticks = [], jumps = [] } = visual;
+    const span = Math.max(1, max - min);
+    const toX = (val) => 30 + ((val - min) / span) * 340;
+    return (
+      <div className="my-3 flex justify-center bg-slate-50 p-2 rounded-xl border border-slate-200">
+        <svg viewBox="0 0 400 95" className="w-full max-w-md h-24">
+          <line x1="20" y1="66" x2="380" y2="66" stroke="#1E293B" strokeWidth="2.5" />
+          <polygon points="20,66 27,62 27,70" fill="#1E293B" />
+          <polygon points="380,66 373,62 373,70" fill="#1E293B" />
+          {ticks.map((t, i) => {
+            const x = toX(t);
+            return (
+              <g key={i}>
+                <line x1={x} y1="60" x2={x} y2="72" stroke="#1E293B" strokeWidth="2" />
+                <text
+                  x={x}
+                  y="86"
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight="700"
+                  fill="#0F172A"
+                >
+                  {t}
+                </text>
+              </g>
+            );
+          })}
+          {jumps.map((j, i) => {
+            const x1 = toX(j.from);
+            const x2 = toX(j.to);
+            const mid = (x1 + x2) / 2;
+            return (
+              <g key={i}>
+                <path
+                  d={`M ${x1} 62 Q ${mid} 18 ${x2} 62`}
+                  fill="none"
+                  stroke="#0284C7"
+                  strokeWidth="2.2"
+                />
+                <circle cx={x2} cy="62" r="3" fill="#0284C7" />
+                <text
+                  x={mid}
+                  y="32"
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight="800"
+                  fill="#0369A1"
+                >
+                  {j.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    );
+  }
+
+  if (visual.type === 'clock') {
+    const { hour = 3, minute = 15 } = visual;
+    const minAngle = (minute * 6 - 90) * (Math.PI / 180);
+    const hourAngle = (((hour % 12) + minute / 60) * 30 - 90) * (Math.PI / 180);
+    return (
+      <div className="my-3 flex justify-center">
+        <svg viewBox="0 0 140 140" className="w-32 h-32">
+          <circle cx="70" cy="70" r="62" fill="#FFFFFF" stroke="#1E293B" strokeWidth="3.5" />
+          {Array.from({ length: 60 }).map((_, m) => {
+            const a = (m * 6 - 90) * (Math.PI / 180);
+            const isHour = m % 5 === 0;
+            const r1 = isHour ? 52 : 56;
+            const r2 = 60;
+            return (
+              <line
+                key={m}
+                x1={70 + r1 * Math.cos(a)}
+                y1={70 + r1 * Math.sin(a)}
+                x2={70 + r2 * Math.cos(a)}
+                y2={70 + r2 * Math.sin(a)}
+                stroke="#334155"
+                strokeWidth={isHour ? '2' : '0.8'}
+              />
+            );
+          })}
+          {Array.from({ length: 12 }).map((_, idx) => {
+            const num = idx + 1;
+            const a = (num * 30 - 90) * (Math.PI / 180);
+            return (
+              <text
+                key={num}
+                x={70 + 42 * Math.cos(a)}
+                y={74 + 42 * Math.sin(a)}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="700"
+                fill="#0F172A"
+              >
+                {num}
+              </text>
+            );
+          })}
+          <line
+            x1="70"
+            y1="70"
+            x2={70 + 30 * Math.cos(hourAngle)}
+            y2={70 + 30 * Math.sin(hourAngle)}
+            stroke="#0F172A"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+          <line
+            x1="70"
+            y1="70"
+            x2={70 + 46 * Math.cos(minAngle)}
+            y2={70 + 46 * Math.sin(minAngle)}
+            stroke="#DC2626"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <circle cx="70" cy="70" r="3.5" fill="#0F172A" />
+        </svg>
+      </div>
+    );
+  }
+
+  if (visual.type === 'beaker') {
+    const { ml = 350, maxMl = 500 } = visual;
+    const fillH = Math.min(100, Math.max(0, (ml / maxMl) * 100));
+    return (
+      <div className="my-3 flex justify-center">
+        <svg viewBox="0 0 150 140" className="w-32 h-32">
+          <rect
+            x="45"
+            y={120 - fillH}
+            width="56"
+            height={fillH}
+            fill="#7DD3FC"
+            opacity="0.85"
+          />
+          <rect
+            x="45"
+            y="20"
+            width="56"
+            height="100"
+            fill="none"
+            stroke="#1E293B"
+            strokeWidth="3"
+          />
+          {[100, 200, 300, 400, 500].map((mark) => {
+            const y = 120 - (mark / maxMl) * 100;
+            return (
+              <g key={mark}>
+                <line x1="45" y1={y} x2="60" y2={y} stroke="#1E293B" strokeWidth="1.8" />
+                <text x="106" y={y + 3} fontSize="9.5" fontWeight="700" fill="#1E293B">
+                  {mark} mL
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    );
+  }
+
+  if (visual.type === 'bar_graph') {
+    const { items = [], scale = 5 } = visual;
+    const maxVal = Math.max(...items.map((d) => d.value), scale * 4);
+    return (
+      <div className="my-3 bg-slate-50 p-3 rounded-xl border border-slate-200 max-w-md mx-auto">
+        <div className="text-xs font-bold text-slate-600 mb-2">
+          Scale: Each grid step = {scale}
+        </div>
+        <div className="space-y-2">
+          {items.map((item, idx) => (
+            <div key={idx} className="flex items-center gap-2">
+              <span className="w-20 text-xs font-bold text-slate-700 text-right">
+                {item.label}
+              </span>
+              <div className="flex-1 bg-white border border-slate-300 h-5 rounded overflow-hidden">
+                <div
+                  className="bg-blue-600 h-full"
+                  style={{ width: `${(item.value / maxVal) * 100}%` }}
+                />
+              </div>
+              <span className="w-8 text-xs font-extrabold text-slate-800">{item.value}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual.type === 'area_grid') {
+    const { rows = 3, cols = 5, splitCol = 0 } = visual;
+    return (
+      <div className="my-3 flex flex-col items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div
+          className="grid border-2 border-slate-800"
+          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        >
+          {Array.from({ length: rows * cols }).map((_, i) => {
+            const colIdx = i % cols;
+            const isSecondPart = splitCol > 0 && colIdx >= splitCol;
+            return (
+              <div
+                key={i}
+                className={`w-6 h-6 border border-slate-500 ${
+                  isSecondPart ? 'bg-amber-200' : 'bg-emerald-200'
+                } ${splitCol > 0 && colIdx === splitCol ? 'border-l-4 border-l-red-600' : ''}`}
+              />
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual.type === 'fraction_bar') {
+    const { num = 1, denom = 4 } = visual;
+    return (
+      <div className="my-3 flex justify-center">
+        <div className="flex w-64 h-10 border-2 border-slate-800 rounded overflow-hidden bg-white">
+          {Array.from({ length: denom }).map((_, i) => (
+            <div
+              key={i}
+              className={`flex-1 border-r last:border-r-0 border-slate-700 ${
+                i < num ? 'bg-blue-500' : 'bg-white'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (visual.type === 'fraction_line') {
+    const { num = 2, denom = 4 } = visual;
+    const dotX = 30 + (num / denom) * 300;
+    return (
+      <div className="my-3 flex justify-center bg-slate-50 p-2 rounded-xl border border-slate-200">
+        <svg viewBox="0 0 360 72" className="w-full max-w-sm h-18">
+          <line x1="30" y1="38" x2="330" y2="38" stroke="#1E293B" strokeWidth="2.5" />
+          {Array.from({ length: denom + 1 }).map((_, i) => {
+            const x = 30 + (i / denom) * 300;
+            return (
+              <g key={i}>
+                <line x1={x} y1="28" x2={x} y2="48" stroke="#1E293B" strokeWidth="2" />
+                {i === 0 && (
+                  <text x={x} y="63" textAnchor="middle" fontSize="11" fontWeight="800">
+                    0
+                  </text>
+                )}
+                {i === denom && (
+                  <text x={x} y="63" textAnchor="middle" fontSize="11" fontWeight="800">
+                    1
+                  </text>
+                )}
+              </g>
+            );
+          })}
+          <circle cx={dotX} cy="38" r="6" fill="#DC2626" stroke="#FFFFFF" strokeWidth="1.5" />
+        </svg>
+      </div>
+    );
+  }
+
+  if (visual.type === 'polygon') {
+    const shapes = {
+      triangle: '80,15 25,95 135,95',
+      square: '40,20 120,20 120,100 40,100',
+      rectangle: '20,30 140,30 140,90 20,90',
+      trapezoid: '45,25 115,25 140,95 20,95',
+      pentagon: '80,15 138,52 115,105 45,105 22,52',
+      hexagon: '50,18 110,18 140,60 110,102 50,102 20,60'
+    };
+    return (
+      <div className="my-3 flex justify-center">
+        <svg viewBox="0 0 160 115" className="w-36 h-28">
+          <polygon
+            points={shapes[visual.shape] || shapes.rectangle}
+            fill="#DBEAFE"
+            stroke="#1D4ED8"
+            strokeWidth="3"
+          />
+        </svg>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+// ============================================================================
+// 8-QUESTION GENERATOR FOR EVERY MODULE (FORM A & FORM B, 100% VERIFIED MATH)
+// ============================================================================
+function buildChoice(id, prompt, correctVal, distractors, visual = null, skillTag = '') {
+  const correctStr = String(correctVal);
+  const uniqueWrong = [];
+  for (const d of distractors) {
+    const s = String(d);
+    if (s !== correctStr && !uniqueWrong.includes(s)) {
+      uniqueWrong.push(s);
+    }
+    if (uniqueWrong.length === 3) break;
+  }
+  while (uniqueWrong.length < 3) {
+    uniqueWrong.push(`${Number(correctVal) + uniqueWrong.length + 2 || uniqueWrong.length + 1}`);
+  }
+  const hash = id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const correctIndex = hash % 4;
+  const options = [...uniqueWrong];
+  options.splice(correctIndex, 0, correctStr);
+  return { id, prompt, options, correctIndex, visual, skillTag };
+}
+
+function getModuleQuestions(moduleId, form = 'A') {
+  const mod = MODULES.find((m) => m.id === moduleId) || MODULES[0];
+  const f = form === 'B' ? 1 : 0; // Distinct values between Form A and Form B
+  const q = (idx, prompt, ans, wrong, vis = null, tag = mod.title) =>
+    buildChoice(`${moduleId}_${form}_q${idx}`, prompt, ans, wrong, vis, tag);
+
+  switch (moduleId) {
+    case 'u1_m1': {
+      const a1 = f ? 7 : 8;
+      const b1 = f ? 6 : 5;
+      return [
+        q(1, `Look at the ten-frame. How many counters are shown in all?`, f ? 9 : 8, [f ? 8 : 7, 10, f ? 7 : 9], { type: 'ten_frame', count: f ? 9 : 8 }, 'Subitizing Ten-Frames'),
+        q(2, `Solve using the Make-Ten strategy: ${a1} + ${b1} = ?`, a1 + b1, [a1 + b1 - 1, a1 + b1 + 1, 10], null, 'Make-Ten Strategy'),
+        q(3, `Which equation shows a Doubles + 1 fact for ${f ? '6 + 7' : '7 + 8'}?`, f ? '6 + 6 + 1 = 13' : '7 + 7 + 1 = 15', [f ? '6 + 6 = 12' : '7 + 7 = 14', f ? '7 + 7 + 1 = 15' : '8 + 8 + 1 = 17', '10 + 5 = 15'], null, 'Doubles + 1'),
+        q(4, `Maya collected ${f ? 9 : 8} acorns before lunch and ${f ? 7 : 6} acorns after lunch. How many acorns did she collect in all?`, f ? 16 : 14, [f ? 15 : 13, f ? 17 : 15, f ? 2 : 2], null, 'Addition Word Problems'),
+        q(5, `What number makes this equation true?  ${f ? '8 + __ = 15' : '9 + __ = 16'}`, 7, [6, 8, 9], null, 'Missing Addend'),
+        q(6, `How many more counters are needed to fill this ten-frame to 10?`, f ? 3 : 4, [f ? 7 : 6, 2, 5], { type: 'ten_frame', count: f ? 7 : 6 }, 'Partners to 10'),
+        q(7, `Find the sum: ${f ? '9 + 8 + 1' : '7 + 6 + 3'} = ?`, f ? 18 : 16, [f ? 17 : 15, f ? 19 : 17, 20], null, 'Three-Addend Sums'),
+        q(8, `If ${f ? '6 + 8 = 14' : '5 + 9 = 14'}, what is ${f ? '7 + 8' : '6 + 9'}?`, 15, [13, 14, 16], null, 'Addition Patterns')
+      ];
+    }
+
+    case 'u1_m2': {
+      const top = f ? 15 : 14;
+      const sub = f ? 7 : 6;
+      return [
+        q(1, `Use the open number line jumps to find ${top} - ${sub}.`, top - sub, [top - sub - 1, top - sub + 1, top + sub], { type: 'number_line', min: 0, max: 16, ticks: [0, sub, 10, top], jumps: [{ from: sub, to: 10, label: `+${10 - sub}` }, { from: 10, to: top, label: `+${top - 10}` }] }, 'Finding the Distance'),
+        q(2, `Solve: ${f ? '16 - 9' : '15 - 8'} = ?`, 7, [6, 8, 9], null, 'Subtraction Facts to 20'),
+        q(3, `Which addition fact helps you solve ${f ? '13 - 5 = ?' : '12 - 4 = ?'}`, f ? '5 + 8 = 13' : '4 + 8 = 12', [f ? '5 + 7 = 12' : '4 + 7 = 11', f ? '13 + 5 = 18' : '12 + 4 = 16', '10 + 3 = 13'], null, 'Think-Addition'),
+        q(4, `There were ${f ? 17 : 16} birds on a fence. ${f ? 8 : 9} flew away. How many birds stayed on the fence?`, f ? 9 : 7, [f ? 8 : 8, f ? 10 : 6, 25], null, 'Subtraction Word Problems'),
+        q(5, `What number makes the equation true?  ${f ? '14 - __ = 6' : '13 - __ = 7'}`, f ? 8 : 6, [f ? 7 : 5, f ? 9 : 7, 20], null, 'Unknown Subtrahend'),
+        q(6, `Solve: ${f ? '18 - 9' : '16 - 8'} = ?`, f ? 9 : 8, [f ? 8 : 7, f ? 10 : 9, 7], null, 'Half-Doubles Subtraction'),
+        q(7, `Liam has ${f ? 15 : 14} stickers. Noah has ${f ? 6 : 8} stickers. How many more stickers does Liam have?`, f ? 9 : 6, [f ? 8 : 5, f ? 10 : 7, f ? 21 : 22], null, 'Comparing Differences'),
+        q(8, `Which equation is in the same fact family as ${f ? '7 + 9 = 16' : '6 + 8 = 14'}?`, f ? '16 - 9 = 7' : '14 - 8 = 6', [f ? '16 - 6 = 10' : '14 - 7 = 7', f ? '9 - 7 = 2' : '8 - 6 = 2', '10 + 6 = 16'], null, 'Fact Families')
+      ];
+    }
+
+    case 'u1_m3': {
+      const a = f ? 46 : 38;
+      const b = f ? 27 : 25;
+      return [
+        q(1, `What number is shown by these Base-Ten blocks?`, f ? 54 : 43, [f ? 45 : 34, f ? 64 : 53, f ? 50 : 40], { type: 'base_ten', hundreds: 0, tens: f ? 5 : 4, ones: f ? 4 : 3 }, 'Place Value Models'),
+        q(2, `Add using place value: ${a} + ${b} = ?`, a + b, [a + b - 10, a + b + 10, a + b - 1], null, 'Double-Digit Addition'),
+        q(3, `Use the open number line to find ${f ? '37 + 25' : '45 + 28'}.`, f ? 62 : 73, [f ? 52 : 63, f ? 61 : 72, f ? 72 : 83], { type: 'number_line', min: 30, max: 80, ticks: f ? [37, 57, 62] : [45, 65, 73], jumps: f ? [{ from: 37, to: 57, label: '+20' }, { from: 57, to: 62, label: '+5' }] : [{ from: 45, to: 65, label: '+20' }, { from: 65, to: 73, label: '+8' }] }, 'Open Number Line Addition'),
+        q(4, `Using Give & Take, ${f ? '39 + 24' : '49 + 26'} is the same as which friendly problem?`, f ? '40 + 23' : '50 + 25', [f ? '40 + 25' : '50 + 27', f ? '30 + 24' : '40 + 26', f ? '39 + 20' : '49 + 20'], null, 'Give & Take Strategy'),
+        q(5, `Our 3rd-grade class read ${f ? 48 : 39} books in September and ${f ? 35 : 44} books in October. How many books in all?`, 83, [73, 93, 82], null, '2-Digit Word Problems'),
+        q(6, `Solve: ${f ? '56 + 38' : '64 + 29'} = ?`, f ? 94 : 93, [f ? 84 : 83, f ? 95 : 94, f ? 104 : 103], null, 'Regrouping Tens & Ones'),
+        q(7, `What missing number makes this true?  ${f ? '45 + __ = 72' : '36 + __ = 64'}`, f ? 27 : 28, [f ? 37 : 38, f ? 17 : 18, f ? 23 : 22], null, 'Missing Addend'),
+        q(8, `Find the sum: ${f ? '28 + 30 + 14' : '25 + 40 + 17'} = ?`, f ? 72 : 82, [f ? 62 : 72, f ? 71 : 81, f ? 82 : 92], null, 'Multi-Term Addition')
+      ];
+    }
+
+    case 'u1_m4': {
+      return [
+        q(1, `Use the open number line to find ${f ? '64 - 38' : '72 - 45'}.`, f ? 26 : 27, [f ? 36 : 37, f ? 24 : 23, f ? 34 : 33], { type: 'number_line', min: 30, max: 80, ticks: f ? [38, 40, 64] : [45, 50, 72], jumps: f ? [{ from: 38, to: 40, label: '+2' }, { from: 40, to: 64, label: '+24' }] : [{ from: 45, to: 50, label: '+5' }, { from: 50, to: 72, label: '+22' }] }, 'Number Line Subtraction'),
+        q(2, `Solve: ${f ? '73 - 28' : '81 - 36'} = ?`, 45, [55, 35, 47], null, '2-Digit Subtraction'),
+        q(3, `Using Constant Difference, ${f ? '62 - 29' : '74 - 39'} has the exact same answer as:`, f ? '63 - 30' : '75 - 40', [f ? '61 - 30' : '73 - 40', f ? '62 - 30' : '74 - 40', f ? '63 - 29' : '75 - 39'], null, 'Constant Difference'),
+        q(4, `Ava had ${f ? 80 : 70} craft sticks. She used ${f ? 34 : 26} for a bridge project. How many sticks are left?`, f ? 46 : 44, [f ? 56 : 54, f ? 54 : 56, f ? 44 : 46], null, 'Subtraction Word Problems'),
+        q(5, `Solve: ${f ? '52 + 39' : '47 + 46'} = ?`, f ? 91 : 93, [f ? 81 : 83, f ? 90 : 92, f ? 101 : 103], null, 'Mixed Addition & Subtraction'),
+        q(6, `What number makes this equation true?  ${f ? '84 - __ = 47' : '92 - __ = 55'}`, 37, [47, 27, 33], null, 'Unknown Change'),
+        q(7, `Leo had ${f ? 42 : 35} points. He earned ${f ? 29 : 38} more, then spent ${f ? 15 : 20}. How many points does he have now?`, f ? 56 : 53, [f ? 71 : 73, f ? 46 : 43, f ? 66 : 63], null, 'Two-Step Strategy'),
+        q(8, `Which strategy solves ${f ? '90 - 47' : '80 - 36'} accurately?`, f ? '90 - 40 = 50, then 50 - 7 = 43' : '80 - 30 = 50, then 50 - 6 = 44', [f ? '90 - 40 = 50, then 50 + 7 = 57' : '80 - 30 = 50, then 50 + 6 = 56', f ? '47 - 40 = 7' : '36 - 30 = 6', '50 - 10 = 40'], null, 'Explaining Strategies')
+      ];
+    }
+
+    case 'u2_m1': {
+      const g = f ? 4 : 3;
+      const p = f ? 5 : 6;
+      return [
+        q(1, `Which multiplication equation matches the equal groups picture?`, `${g} × ${p} = ${g * p}`, [`${g} + ${p} = ${g + p}`, `${g} × ${p + 1} = ${g * (p + 1)}`, `${g + 1} × ${p} = ${(g + 1) * p}`], { type: 'equal_groups', groups: g, perGroup: p, color: '#2563EB' }, 'Equal Groups Models'),
+        q(2, `How many counters are in all in the picture above?`, g * p, [g + p, g * p - 2, g * p + 3], { type: 'equal_groups', groups: g, perGroup: p, color: '#16A34A' }, 'Counting Equal Groups'),
+        q(3, `Which repeated addition sentence means the same as ${f ? '5 × 4' : '4 × 6'}?`, f ? '4 + 4 + 4 + 4 + 4' : '6 + 6 + 6 + 6', [f ? '5 + 4' : '4 + 6', f ? '5 + 5 + 5' : '6 + 6 + 6', f ? '4 + 4 + 4 + 4' : '6 + 6 + 6 + 6 + 6'], null, 'Repeated Addition'),
+        q(4, `There are ${f ? 6 : 5} baskets. Each basket holds ${f ? 4 : 7} apples. How many apples are there in all?`, f ? 24 : 35, [f ? 10 : 12, f ? 20 : 30, f ? 28 : 42], null, 'Equal Groups Word Problems'),
+        q(5, `A tricycle has 3 wheels. How many wheels are on ${f ? 7 : 6} tricycles?`, f ? 21 : 18, [f ? 10 : 9, f ? 24 : 21, f ? 18 : 15], null, 'Equal Groups of 3'),
+        q(6, `Which story problem matches 3 × 8?`, '3 bags with 8 marbles in each bag', ['8 marbles plus 3 more marbles', '8 marbles shared by 2 friends', '3 red marbles and 8 blue marbles'], null, 'Interpreting Multiplication'),
+        q(7, `Solve: ${f ? '6 × 5' : '7 × 5'} = ?`, f ? 30 : 35, [f ? 11 : 12, f ? 25 : 30, f ? 35 : 40], null, 'Multiplying by 5'),
+        q(8, `If 4 × 6 = 24, what is 5 × 6?`, 30, [25, 28, 36], null, 'Adding One More Group')
+      ];
+    }
+
+    case 'u2_m2': {
+      const r = f ? 4 : 3;
+      const c = f ? 6 : 5;
+      return [
+        q(1, `Which multiplication equation describes this dot array?`, `${r} × ${c} = ${r * c}`, [`${r} + ${c} = ${r + c}`, `${r} × ${c - 1} = ${r * (c - 1)}`, `${r + 1} × ${c} = ${(r + 1) * c}`], { type: 'array', rows: r, cols: c }, 'Arrays'),
+        q(2, `Which equation matches the equal jumps shown on the number line?`, f ? '4 × 5 = 20' : '3 × 6 = 18', [f ? '5 × 5 = 25' : '4 × 6 = 24', f ? '4 + 5 = 9' : '3 + 6 = 9', f ? '20 - 5 = 15' : '18 - 6 = 12'], { type: 'number_line', min: 0, max: f ? 20 : 18, ticks: f ? [0, 5, 10, 15, 20] : [0, 6, 12, 18], jumps: f ? [{ from: 0, to: 5, label: '+5' }, { from: 5, to: 10, label: '+5' }, { from: 10, to: 15, label: '+5' }, { from: 15, to: 20, label: '+5' }] : [{ from: 0, to: 6, label: '+6' }, { from: 6, to: 12, label: '+6' }, { from: 12, to: 18, label: '+6' }] }, 'Number Line Multiplication'),
+        q(3, `A marching band lines up in ${f ? 5 : 4} rows with ${f ? 7 : 8} students in each row. How many students in all?`, f ? 35 : 32, [f ? 12 : 12, f ? 28 : 24, f ? 42 : 40], null, 'Array Word Problems'),
+        q(4, `By the Commutative Property, ${f ? '4 × 7' : '3 × 9'} has the same product as:`, f ? '7 × 4' : '9 × 3', [f ? '4 + 7' : '3 + 9', f ? '7 - 4' : '9 - 3', f ? '4 × 8' : '3 × 10'], null, 'Commutative Property'),
+        q(5, `How many squares are in a ${f ? '6-by-4' : '5-by-6'} grid array?`, f ? 24 : 30, [f ? 10 : 11, f ? 20 : 25, f ? 28 : 36], null, 'Counting Arrays'),
+        q(6, `A frog makes ${f ? 6 : 5} jumps of ${f ? 4 : 4} spaces starting at 0. Where does it land?`, f ? 24 : 20, [f ? 10 : 9, f ? 20 : 16, f ? 28 : 24], null, 'Skip-Counting Jumps'),
+        q(7, `What missing number makes this true?  ${f ? '3 × __ = 21' : '4 × __ = 28'}`, 7, [6, 8, 9], null, 'Missing Array Dimension'),
+        q(8, `Solve: ${f ? '8 × 2' : '9 × 2'} = ?`, f ? 16 : 18, [f ? 10 : 11, f ? 14 : 16, f ? 18 : 20], null, 'Doubling Facts')
+      ];
+    }
+
+    case 'u2_m3': {
+      return [
+        q(1, `1 box holds ${f ? 6 : 7} markers. 2 boxes hold ${f ? 12 : 14} markers. How many markers do 4 boxes hold?`, f ? 24 : 28, [f ? 18 : 21, f ? 16 : 18, f ? 30 : 35], null, 'Doubling Ratio Tables'),
+        q(2, `Use known facts: Since 5 × ${f ? 8 : 6} = ${f ? 40 : 30}, what is 6 × ${f ? 8 : 6}?`, f ? 48 : 36, [f ? 41 : 31, f ? 45 : 35, f ? 32 : 24], null, '5s Plus One Group'),
+        q(3, `1 spider has 8 legs. How many legs do ${f ? 5 : 4} spiders have?`, f ? 40 : 32, [f ? 13 : 12, f ? 32 : 24, f ? 48 : 40], null, 'Ratio Table Word Problems'),
+        q(4, `If 10 × ${f ? 7 : 6} = ${f ? 70 : 60}, how can you find 9 × ${f ? 7 : 6}?`, f ? '70 - 7 = 63' : '60 - 6 = 54', [f ? '70 - 9 = 61' : '60 - 9 = 51', f ? '70 + 7 = 77' : '60 + 6 = 66', f ? '70 - 1 = 69' : '60 - 1 = 59'], null, '10s Minus One Group'),
+        q(5, `Solve: ${f ? '4 × 8' : '4 × 7'} = ?`, f ? 32 : 28, [f ? 24 : 21, f ? 36 : 32, f ? 12 : 11], null, 'Double-Double Facts'),
+        q(6, `In a ratio table, 3 packs = ${f ? 18 : 21} cards. How many cards are in 6 packs?`, f ? 36 : 42, [f ? 21 : 24, f ? 27 : 30, f ? 54 : 63], null, 'Scaling Ratio Tables'),
+        q(7, `Solve: ${f ? '7 × 6' : '8 × 6'} = ?`, f ? 42 : 48, [f ? 36 : 42, f ? 48 : 54, f ? 35 : 40], null, 'Using Known Facts'),
+        q(8, `What number completes the pattern: ${f ? '6, 12, 18, 24, __' : '7, 14, 21, 28, __'}?`, f ? 30 : 35, [f ? 25 : 29, f ? 28 : 32, f ? 36 : 42], null, 'Skip-Counting Patterns')
+      ];
+    }
+
+    case 'u2_m4': {
+      return [
+        q(1, `Ben bought ${f ? 4 : 3} packs of stickers with ${f ? 6 : 8} stickers in each pack. He gave ${f ? 5 : 4} stickers to his sister. How many stickers does Ben have left?`, f ? 19 : 20, [f ? 24 : 24, f ? 29 : 28, f ? 15 : 15], null, 'Two-Step Multiplication & Subtraction'),
+        q(2, `Solve: ${f ? '8 × 5' : '9 × 5'} = ?`, f ? 40 : 45, [f ? 35 : 40, f ? 45 : 50, f ? 13 : 14], null, 'Multiplication Fluency'),
+        q(3, `Which equation is TRUE?`, f ? '6 × 4 = 3 × 8' : '4 × 6 = 3 × 8', [f ? '6 × 4 = 6 + 4' : '4 × 6 = 4 + 6', f ? '5 × 3 = 10' : '5 × 4 = 15', '2 × 9 = 16'], null, 'Equivalent Products'),
+        q(4, `A garden has ${f ? 5 : 6} rows of tomato plants with ${f ? 6 : 5} plants in each row, plus ${f ? 4 : 7} pepper plants. How many plants in all?`, f ? 34 : 37, [f ? 30 : 30, f ? 15 : 18, f ? 26 : 23], null, 'Two-Step Multiplication & Addition'),
+        q(5, `Solve: ${f ? '7 × 4' : '8 × 4'} = ?`, f ? 28 : 32, [f ? 24 : 28, f ? 32 : 36, f ? 11 : 12], null, 'Multiplying by 4'),
+        q(6, `Each table in the lunchroom seats ${f ? 8 : 6} students. How many students can sit at ${f ? 4 : 7} tables?`, f ? 32 : 42, [f ? 12 : 13, f ? 24 : 36, f ? 40 : 48], null, 'Multiplication Word Problems'),
+        q(7, `What missing factor makes this true?  ${f ? '__ × 5 = 45' : '__ × 5 = 35'}`, f ? 9 : 7, [f ? 8 : 6, f ? 7 : 8, f ? 40 : 30], null, 'Unknown Factor'),
+        q(8, `Solve: ${f ? '0 × 9' : '1 × 9'} = ?`, f ? 0 : 9, [f ? 9 : 1, f ? 1 : 10, 90], null, 'Zero & Identity Properties')
+      ];
+    }
+
+    case 'u3_m1': {
+      return [
+        q(1, `What is ${f ? 67 : 43} rounded to the nearest 10?`, f ? 70 : 40, [f ? 60 : 50, f ? 65 : 45, 100], { type: 'number_line', min: f ? 60 : 40, max: f ? 70 : 50, ticks: f ? [60, 65, 67, 70] : [40, 43, 45, 50], jumps: [] }, 'Rounding to Nearest 10'),
+        q(2, `What is ${f ? 342 : 568} rounded to the nearest 100?`, f ? 300 : 600, [f ? 400 : 500, f ? 340 : 570, f ? 350 : 560], null, 'Rounding to Nearest 100'),
+        q(3, `What is ${f ? 85 : 65} rounded to the nearest 10?`, f ? 90 : 70, [f ? 80 : 60, f ? 85 : 65, 100], null, 'Midpoint Rounding'),
+        q(4, `What is ${f ? 450 : 750} rounded to the nearest 100?`, f ? 500 : 800, [f ? 400 : 700, f ? 450 : 750, 1000], null, 'Midpoint Hundreds Rounding'),
+        q(5, `Which number rounds to ${f ? 400 : 600} when rounded to the nearest 100?`, f ? 382 : 619, [f ? 329 : 675, f ? 461 : 538, f ? 299 : 710], null, 'Identifying Rounded Numbers'),
+        q(6, `What is ${f ? 278 : 423} rounded to the nearest 10?`, f ? 280 : 420, [f ? 270 : 430, f ? 300 : 400, f ? 200 : 500], null, '3-Digit Rounding to Nearest 10'),
+        q(7, `A school library has ${f ? 489 : 614} fiction books. About how many fiction books is that to the nearest hundred?`, f ? 500 : 600, [f ? 400 : 700, f ? 490 : 610, f ? 480 : 620], null, 'Estimating in Context'),
+        q(8, `Which number does NOT round to ${f ? 70 : 50} when rounded to the nearest 10?`, f ? 76 : 57, [f ? 68 : 48, f ? 72 : 53, f ? 65 : 45], null, 'Rounding Boundaries')
+      ];
+    }
+
+    case 'u3_m2': {
+      return [
+        q(1, `What 3-digit number is shown by these Base-Ten blocks?`, f ? 245 : 326, [f ? 254 : 362, f ? 145 : 226, f ? 240 : 320], { type: 'base_ten', hundreds: f ? 2 : 3, tens: f ? 4 : 2, ones: f ? 5 : 6 }, '3-Digit Place Value'),
+        q(2, `Solve using Give & Take: ${f ? '298 + 156' : '399 + 245'} = ?`, f ? 454 : 644, [f ? 444 : 634, f ? 456 : 646, f ? 354 : 544], null, 'Give & Take Addition'),
+        q(3, `Use the open number line to find ${f ? '245 + 132' : '318 + 141'}.`, f ? 377 : 459, [f ? 367 : 449, f ? 387 : 469, f ? 277 : 359], { type: 'number_line', min: 200, max: 500, ticks: f ? [245, 345, 375, 377] : [318, 418, 458, 459], jumps: f ? [{ from: 245, to: 345, label: '+100' }, { from: 345, to: 375, label: '+30' }, { from: 375, to: 377, label: '+2' }] : [{ from: 318, to: 418, label: '+100' }, { from: 418, to: 458, label: '+40' }, { from: 458, to: 459, label: '+1' }] }, 'Number Line 3-Digit Jumps'),
+        q(4, `Add by splitting place values: ${f ? '346 + 238' : '427 + 356'} = ?`, f ? 584 : 783, [f ? 574 : 773, f ? 582 : 781, f ? 684 : 883], null, 'Place-Value Splitting'),
+        q(5, `Grove Elementary collected ${f ? 265 : 348} cans on Monday and ${f ? 178 : 235} cans on Tuesday. How many cans in all?`, f ? 443 : 583, [f ? 433 : 573, f ? 343 : 483, f ? 453 : 593], null, '3-Digit Addition Word Problems'),
+        q(6, `Solve: ${f ? '475 + 268' : '386 + 247'} = ?`, f ? 743 : 633, [f ? 643 : 533, f ? 733 : 623, f ? 753 : 643], null, 'Double Regrouping Addition'),
+        q(7, `Which expression equals ${f ? '199 + 243' : '297 + 165'}?`, f ? '200 + 242' : '300 + 162', [f ? '200 + 244' : '300 + 168', f ? '200 + 243' : '300 + 165', f ? '190 + 243' : '290 + 165'], null, 'Landmark Numbers'),
+        q(8, `Find the sum: ${f ? '529 + 184' : '468 + 275'} = ?`, f ? 713 : 743, [f ? 613 : 643, f ? 703 : 733, f ? 723 : 753], null, '3-Digit Addition Fluency')
+      ];
+    }
+
+    case 'u3_fa': {
+      // FOCUS A: ADDITION ONLY
+      return [
+        q(1, `Solve: ${f ? '342 + 235' : '421 + 356'} = ?`, f ?
